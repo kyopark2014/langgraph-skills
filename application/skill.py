@@ -8,7 +8,10 @@ import os
 import sys
 import logging
 import yaml
-import utils
+try:
+    from application import utils
+except ImportError:
+    import utils
 
 from dataclasses import dataclass
 from langchain_core.tools import tool

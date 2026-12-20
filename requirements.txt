@@ -13,6 +13,11 @@ python-dotenv>=1.0.0
 pytz>=2024.1
 pyyaml>=6.0
 requests>=2.31.0
+fastapi>=0.134.0
+python-multipart
+uvicorn[standard]
+cryptography
+markdown>=3.5
 streamlit>=1.28.0
 tavily-python>=0.5.0
 typing-extensions>=4.9.0

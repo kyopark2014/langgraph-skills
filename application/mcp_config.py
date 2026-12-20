@@ -1,6 +1,9 @@
 import logging
 import sys
-import utils
+try:
+    from application import utils
+except ImportError:
+    import utils
 import os
 import shutil
 

@@ -3,3 +3,10 @@
 **/__pycache__/
 *.pyc
 config.json
+application/web/node_modules/
+application/web/dist/
+application/data/
+application/.session_storage/
+graph/corpus/
+graph/out/
+application/web/tsconfig.tsbuildinfo

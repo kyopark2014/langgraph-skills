@@ -5,10 +5,13 @@ import json
 import re
 import uuid
 import base64
-import info 
-import utils
-import langgraph_agent
-import mcp_config
+try:
+    from application import info, utils, langgraph_agent, mcp_config
+except ImportError:
+    import info
+    import utils
+    import langgraph_agent
+    import mcp_config
 from langchain_core.documents import Document
 from urllib import parse
 
@@ -81,7 +84,7 @@ doc_prefix = "docs/"
 
 MSG_LENGTH = 100    
 
-model_name = "Claude 4.6 Sonnet"
+model_name = "Claude 5.0 Sonnet"
 model_type = "claude"
 models = info.get_model_info(model_name)
 model_id = models["model_id"]
@@ -89,23 +92,26 @@ debug_mode = "Enable"
 skill_mode = "Enable"
 user_id = "agent"
 
-def update(modelName, debugMode, skillMode="Enable"):    
+def update(modelName=None, debugMode=None, skillMode="Enable", userId=None):
     global model_name, model_id, model_type, debug_mode, skill_mode
     global models, user_id
 
-    if model_name != modelName:
+    if userId:
+        user_id = userId
+
+    if modelName and model_name != modelName:
         model_name = modelName
         logger.info(f"model_name: {model_name}")
-        
+
         models = info.get_model_info(model_name)
         model_id = models["model_id"]
         model_type = models["model_type"]
-                                
-    if debug_mode != debugMode:
-        debug_mode = debugMode        
+
+    if debugMode is not None and debug_mode != debugMode:
+        debug_mode = debugMode
         logger.info(f"debug_mode: {debug_mode}")
 
-    if skill_mode != skillMode:
+    if skillMode and skill_mode != skillMode:
         skill_mode = skillMode
         logger.info(f"skill_mode: {skill_mode}")
 
@@ -168,6 +174,11 @@ def get_max_output_tokens(model_id: str = "") -> int:
     """Return the max output tokens based on the model ID."""
     mid = (model_id or "").lower()
     if "fable" in mid:
+        return 128000
+    # AWS Bedrock model cards: GPT-6.3 Astra 130K; GPT-6 / 6.2 Astra 128K.
+    if "gpt-6.3-astra" in mid:
+        return 130000
+    if "astra" in mid and "gpt-6" in mid:
         return 128000
     if "claude-sonnet-5" in mid or "claude-5-sonnet" in mid:
         return 128000
@@ -1182,7 +1193,14 @@ def get_tool_info(tool_name, tool_content):
 
     return content, urls, tool_references
 
-async def run_langgraph_agent(query, mcp_servers, history_mode, notification_queue, skill_list=None):
+async def run_langgraph_agent(
+    query,
+    mcp_servers,
+    history_mode,
+    notification_queue,
+    skill_list=None,
+    runtime_session_id=None,
+):
     """Delegate to langgraph_agent (MCP + Skills)."""
     return await langgraph_agent.run_langgraph_agent(
         query=query,
@@ -1190,4 +1208,53 @@ async def run_langgraph_agent(query, mcp_servers, history_mode, notification_que
         skill_list=skill_list or [],
         history_mode=history_mode,
         notification_queue=notification_queue,
+        runtime_session_id=runtime_session_id,
+    )
+
+
+def _prompt_with_files(prompt: str, files: list | None) -> str:
+    refs = [str(item).strip() for item in (files or []) if str(item).strip()]
+    if not refs:
+        return prompt
+    attached = "\n".join(f"- {ref}" for ref in refs)
+    base = (prompt or "").strip() or "첨부한 파일을 분석해주세요."
+    return f"{base}\n\n첨부 파일:\n{attached}"
+
+
+def run_agent(
+    prompt,
+    user_id,
+    mcp_servers,
+    model_name,
+    runtime_session_id,
+    notification_queue=None,
+    skill_list=None,
+    guardrail_enabled=None,
+    memory_enabled=None,
+    files=None,
+    task_id=None,
+):
+    """Sync entry used by the React/FastAPI chat stream."""
+    import asyncio
+
+    update(modelName=model_name, debugMode="Enable", skillMode="Enable", userId=user_id)
+    query = _prompt_with_files(prompt, files)
+    logger.info(
+        "run_agent user=%s task=%s session=%s files=%s guardrail=%s memory=%s",
+        user_id,
+        task_id,
+        runtime_session_id,
+        len(files or []),
+        guardrail_enabled,
+        memory_enabled,
+    )
+    return asyncio.run(
+        run_langgraph_agent(
+            query=query,
+            mcp_servers=mcp_servers or [],
+            history_mode="Enable",
+            notification_queue=notification_queue,
+            skill_list=skill_list or [],
+            runtime_session_id=runtime_session_id or task_id,
+        )
     )

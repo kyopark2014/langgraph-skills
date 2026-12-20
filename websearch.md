@@ -20,7 +20,7 @@ flowchart TB
   end
 
   CFG["application/config.json\nagentcore_websearch_gateway_*"]
-  RUN["로컬 실행\nstreamlit run application/app.py"]
+  RUN["로컬 실행\n./run_local.sh"]
 
   INS --> MEM
   INS --> ROLE
@@ -454,7 +454,7 @@ Skill 생성·리서치·슬라이드 작성처럼 **최신 웹 검색**이 필�
 [README.md](./README.md)의 설치·실행 절차와 동일합니다. Gateway가 없으면 `python3 installer.py`로 생성하거나, 로그에 `managed-agent not found in us-west-2`이 출력되며 websearch MCP만 제외됩니다.
 
 ```bash
-streamlit run application/app.py
+./run_local.sh
 ```
 
 **Agent** 또는 **Agent (Chat)** 모드에서 sidebar **MCP Config** → **websearch** 체크 후, 예를 들어 아래와 같이 질의합니다.

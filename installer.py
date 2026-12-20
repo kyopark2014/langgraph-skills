@@ -1954,7 +1954,7 @@ def main():
         logger.info(f"  AgentCore Memory Role: {agentcore_memory_role_arn}")
         logger.info(f"  Memory ID: {memory_id}")
         logger.info(f"Total deployment time: {elapsed_time / 60:.2f} minutes")
-        logger.info("Run locally: streamlit run application/app.py")
+        logger.info("Run locally: ./run_local.sh  (or uvicorn application.server:app --port 8501)")
         logger.info("=" * 60)
     except Exception as e:
         elapsed_time = time.time() - start_time

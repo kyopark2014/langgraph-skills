@@ -15,7 +15,7 @@ boto3를 사용하여 AWS 인프라 리소스를 생성하는 Python 스크립�
 
 ## 개요
 
-이 스크립트는 langgraph-skills 애플리케이션에 필요한 AWS 백엔드 리소스를 자동으로 생성합니다. 애플리케이션은 로컬에서 `streamlit run application/app.py`로 실행합니다.
+이 스크립트는 langgraph-skills 애플리케이션에 필요한 AWS 백엔드 리소스를 자동으로 생성합니다. 애플리케이션은 로컬에서 `./run_local.sh`로 실행합니다.
 
 ### 주요 특징
 - **완전 자동화**: 단일 스크립트로 백엔드 인프라 배포
@@ -131,7 +131,7 @@ python installer.py
 ### 로컬 애플리케이션 실행
 
 ```bash
-streamlit run application/app.py
+./run_local.sh
 ```
 
 ---
@@ -172,7 +172,7 @@ Summary:
 
 Total deployment time: XX.XX minutes
 ================================================================
-Run locally: streamlit run application/app.py
+Run locally: ./run_local.sh
 Note: CloudFront distribution may take 15-20 minutes to fully deploy
 ================================================================
 ```

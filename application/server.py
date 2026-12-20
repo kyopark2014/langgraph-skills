@@ -1,0 +1,163 @@
+import logging
+import os
+import sys
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+_APPLICATION_DIR = os.path.dirname(os.path.abspath(__file__))
+_REPO_ROOT = os.path.dirname(_APPLICATION_DIR)
+for _path in (_APPLICATION_DIR, _REPO_ROOT):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from application.api.routes_auth import router as auth_router
+from application.api.routes_graph import router as graph_router
+from application.api.routes_schedules import router as schedules_router
+from application.api.routes_mcp_apps import router as mcp_apps_router
+from application.api.routes_config import router as config_router
+from application.api.routes_tasks import router as tasks_router
+from application.api.routes_chat import router as chat_router
+from application.api.routes_files import router as files_router
+from application.api.routes_artifacts import router as artifacts_router
+from application.api.routes_rag import router as rag_router
+from application.security_headers import SecurityHeadersMiddleware
+from application.task_store import init_db
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(filename)s:%(lineno)d | %(message)s",
+    handlers=[logging.StreamHandler(sys.stderr)],
+)
+logger = logging.getLogger("server")
+
+from application.runtime_mode import backend_mode_label, ensure_local_backend
+
+ensure_local_backend()
+logger.info("Agent backend mode: %s", backend_mode_label())
+
+
+def _alias_agent_modules() -> None:
+    """Share application.* modules with agent code that still uses `import chat`."""
+    import importlib
+
+    names = (
+        "chat",
+        "utils",
+        "info",
+        "skill",
+        "mcp_config",
+        "langgraph_agent",
+        "notification_queue",
+        "run_cancel",
+        "file_ref_guard",
+    )
+    for name in names:
+        try:
+            module = importlib.import_module(f"application.{name}")
+        except ImportError:
+            continue
+        sys.modules.setdefault(name, module)
+
+
+_alias_agent_modules()
+
+_WEB_DIST = os.path.join(_APPLICATION_DIR, "web", "dist")
+
+# Swagger/ReDoc/OpenAPI expose full API surface — off by default (production).
+# Set ENABLE_API_DOCS=1 for local debugging (run_local.sh sets this).
+_ENABLE_API_DOCS = os.environ.get("ENABLE_API_DOCS", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    try:
+        from application import schedule_store
+
+        schedule_store.ensure_table()
+    except Exception:
+        logger.exception("Schedule table ensure failed (non-fatal)")
+    try:
+        from application import schedule_service
+
+        result = schedule_service.cleanup_completed_schedules()
+        logger.info("Startup schedule cleanup: %s", result)
+    except Exception:
+        logger.exception("Startup schedule cleanup failed (non-fatal)")
+    yield
+
+
+app = FastAPI(
+    title="Agent UI",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/docs" if _ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_API_DOCS else None,
+)
+
+app.add_middleware(SecurityHeadersMiddleware)
+
+app.include_router(auth_router)
+app.include_router(graph_router)
+app.include_router(schedules_router)
+app.include_router(mcp_apps_router)
+app.include_router(config_router)
+app.include_router(tasks_router)
+app.include_router(chat_router)
+app.include_router(files_router)
+app.include_router(artifacts_router)
+app.include_router(rag_router)
+
+
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+if os.path.isdir(_WEB_DIST):
+    assets_dir = os.path.join(_WEB_DIST, "assets")
+    if os.path.isdir(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}")
+    def spa_fallback(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404)
+        if full_path:
+            web_root = os.path.realpath(_WEB_DIST)
+            # os.path.join discards the prefix for absolute paths, and realpath
+            # collapses ".." / follows symlinks, so containment is checked on
+            # the resolved path.
+            file_path = os.path.realpath(os.path.join(web_root, full_path))
+            if file_path.startswith(web_root + os.sep) and os.path.isfile(file_path):
+                return FileResponse(file_path)
+        index_path = os.path.join(_WEB_DIST, "index.html")
+        if os.path.isfile(index_path):
+            return FileResponse(index_path)
+        return HTMLResponse(
+            "<h1>Frontend not built</h1>"
+            "<p>Run <code>cd application/web && npm install && npm run build</code></p>",
+            status_code=503,
+        )
+else:
+
+    @app.get("/")
+    def frontend_missing() -> HTMLResponse:
+        return HTMLResponse(
+            "<!doctype html><html lang='ko'><head><meta charset='UTF-8' />"
+            "<title>Agent UI</title></head><body>"
+            "<h1>Frontend not built</h1>"
+            "<p>Run <code>cd application/web && npm install && npm run build</code>, "
+            "then restart the server.</p>"
+            "</body></html>",
+            status_code=503,
+        )

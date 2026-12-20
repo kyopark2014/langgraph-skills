@@ -17,3 +17,14 @@ config.json
 *.json
 !favorite_tools.json
 *.js
+
+# React frontend
+!web/package.json
+!web/package-lock.json
+!web/tsconfig.json
+!web/tsconfig.node.json
+web/tsconfig.tsbuildinfo
+
+# MCP app views
+!mcp_app_views/**/*.js
+!mcp_app_views/**/*.md

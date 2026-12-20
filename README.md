@@ -1,6 +1,6 @@
 # MCP/SKILL을 이용한 Agent의 구현
 
-Agent는 MCP뿐 아니라 [Skill](https://github.com/anthropics/skills)을 활용하여 다양한 기능을 편리하게 구현할 수 있습니다. 여기에서는 [LangGraph](https://www.langchain.com/langgraph)에서 Agent skill을 활용하는 방법에 대해 설명합니다. 전체적인 architecture는 아래와 같습니다. CloudFront - ALB - EC2로 streamlit을 안전하게 제공하고, LangGraph Agent에 MCP와 Skills 기능을 구현합니다.
+Agent는 MCP뿐 아니라 [Skill](https://github.com/anthropics/skills)을 활용하여 다양한 기능을 편리하게 구현할 수 있습니다. 여기에서는 [LangGraph](https://www.langchain.com/langgraph)에서 Agent skill을 활용하는 방법에 대해 설명합니다. 전체적인 architecture는 아래와 같습니다. CloudFront - ALB - EC2로 Web UI(FastAPI + React)를 제공하고, LangGraph Agent에 MCP와 Skills 기능을 구현합니다.
 
 <img width="900" alt="image" src="https://github.com/user-attachments/assets/7c94c9f7-36ec-458c-bdd2-6cabdca8b461" />
 
@@ -79,9 +79,13 @@ npm install
 
 ### 실행
 
-```text
-streamlit run application/app.py
+```bash
+./run_local.sh
 ```
+
+브라우저: [http://localhost:8501](http://localhost:8501)
+
+로컬에서는 User ID만 입력하면 됩니다. Cognito가 `config.json`에 있으면 기존처럼 ID/Password 로그인을 사용합니다.
 
 ## Skills
 
@@ -97,8 +101,8 @@ streamlit run application/app.py
 
 ```mermaid
 flowchart TB
-  subgraph UI["Streamlit (app.py)"]
-    M[대화 모드 선택]
+  subgraph UI["Web UI (server.py + React)"]
+    M[Task / Chat]
     SKUI[Skill / MCP 선택]
   end
 
@@ -241,7 +245,7 @@ A .docx file is a ZIP archive containing XML files.
 | frontend-design | UI/프론트엔드 디자인 |
 | memory-manager | MEMORY.md 기반 메모리 관리 |
 
-활성화할 스킬은 `application/favorite_tools.json`의 `SKILL`과 Streamlit 사이드바 **Skill Config** 체크박스로 선택합니다. MCP 기본 선택은 같은 파일의 `MCP`를 사용합니다. **Skill Mode**가 켜져 있어야 skill tool/프롬프트가 agent에 붙습니다.
+활성화할 스킬은 `application/favorite_tools.json`의 `SKILL`과 Web UI Settings의 **Skill** 목록으로 선택합니다. MCP 기본 선택은 같은 파일의 `MCP`를 사용합니다.
 
 ### 스킬의 동작 흐름
 
@@ -463,10 +467,10 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-이후 아래와 같은 명령어로 streamlit을 실행합니다. 
+이후 아래와 같은 명령어로 Web UI를 실행합니다.
 
-```text
-streamlit run application/app.py
+```bash
+./run_local.sh
 ```
 
 ### MCP
@@ -500,7 +504,7 @@ Agent의 장기 기억은 [Amazon Bedrock AgentCore Memory](https://docs.aws.ama
 
 #### 활성화
 
-Streamlit Agent / Agent (Chat) 모드의 MCP 옵션에서 `memory`를 선택합니다(설정에 추가된 경우).
+Web UI Settings의 MCP 옵션에서 `memory`를 선택합니다(설정에 추가된 경우).
 
 - **Memory MCP**: AgentCore 장기 기억을 `recall_memory`로 조회
 - **memory-manager Skill**: 파일 기반 메모리 지침을 progressive disclosure로 로드

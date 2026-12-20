@@ -3,10 +3,13 @@ import logging
 import re
 import sys
 import traceback
-import chat
-import utils
-import skill
-import mcp_config
+try:
+    from application import chat, utils, skill, mcp_config
+except ImportError:
+    import chat
+    import utils
+    import skill
+    import mcp_config
 import subprocess
 import datetime
 
@@ -19,7 +22,10 @@ from langchain_core.messages import HumanMessage, AIMessage, ToolMessage, System
 from langchain_core.messages.base import BaseMessage, BaseMessageChunk
 from langchain_core.messages.ai import AIMessage, AIMessageChunk
 from langchain.mcp import MCPAdapter
-from notification_queue import NotificationQueue
+try:
+    from application.notification_queue import NotificationQueue
+except ImportError:
+    from notification_queue import NotificationQueue
 from pytz import timezone
 from langgraph.prebuilt import ToolNode
 
@@ -729,8 +735,11 @@ def get_model_context_window(
         )
     ):
         return 1_000_000
+    # AWS Bedrock Astra model cards: 1,050,000 context window.
+    if "astra" in mid and ("gpt-6" in mid or "openai" in mid):
+        return 1_050_000
     if "openai" in mid or "gpt-" in mid or (model_type or "") == "openai":
-        # Codex bundled catalog default-ish window.
+        # GPT-5.x / Sol·Terra·Luna short-context class (Bedrock pricing boundary).
         return 272_000
     if (model_type or "") in ("nova", "ergo"):
         return 300_000
@@ -1358,7 +1367,12 @@ def load_multiple_mcp_server_parameters(mcp_json: dict):
     return server_info
 
 
-async def create_agent(mcp_servers: list, skill_list: list, history_mode: str = "Disable"):
+async def create_agent(
+    mcp_servers: list,
+    skill_list: list,
+    history_mode: str = "Disable",
+    runtime_session_id: str | None = None,
+):
     """Build LangGraph agent with builtin + MCP + optional Skill tools."""
     tools = get_builtin_tools()
     logger.info(f"builtin_tools count: {len(tools)}")
@@ -1410,7 +1424,7 @@ async def create_agent(mcp_servers: list, skill_list: list, history_mode: str = 
     agent_config = {
         "recursion_limit": 500,
         "configurable": {
-            "thread_id": chat.user_id,
+            "thread_id": runtime_session_id or chat.user_id,
             "tools": tools,
             "system_prompt": system_prompt,
         },
@@ -1426,6 +1440,7 @@ _active_mcp_servers = []
 _active_skills = []
 _active_skill_mode = None
 _current_id = None
+_current_session_id = None
 
 
 async def run_langgraph_agent(
@@ -1434,9 +1449,10 @@ async def run_langgraph_agent(
     skill_list: Optional[list] = None,
     history_mode: str = "Disable",
     notification_queue: Optional[NotificationQueue] = None,
+    runtime_session_id: Optional[str] = None,
 ) -> tuple:
     """Run the MCP+Skills LangGraph agent and stream results to the UI queue."""
-    global _app, _agent_config, _active_mcp_servers, _active_skills, _active_skill_mode, _current_id
+    global _app, _agent_config, _active_mcp_servers, _active_skills, _active_skill_mode, _current_id, _current_session_id
 
     skill_list = skill_list or []
     queue = notification_queue if notification_queue else None
@@ -1445,6 +1461,7 @@ async def run_langgraph_agent(
 
     image_url = []
     references = []
+    session_id = runtime_session_id or chat.user_id
 
     if (
         _app is None
@@ -1452,12 +1469,16 @@ async def run_langgraph_agent(
         or _active_skills != skill_list
         or _active_skill_mode != chat.skill_mode
         or _current_id != chat.user_id
+        or _current_session_id != session_id
     ):
         _active_mcp_servers = mcp_servers
         _active_skills = skill_list
         _active_skill_mode = chat.skill_mode
         _current_id = chat.user_id
-        _app, _agent_config = await create_agent(mcp_servers, skill_list, history_mode)
+        _current_session_id = session_id
+        _app, _agent_config = await create_agent(
+            mcp_servers, skill_list, history_mode, runtime_session_id=session_id
+        )
 
     if _app is None:
         logger.error("Failed to create agent - app is None")
