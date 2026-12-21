@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 import re
@@ -1382,14 +1383,25 @@ async def create_agent(
 
     try:
         mcp_tools = []
-        for server_name, params in server_params.items():
-            try:
-                async with MCPAdapter({"mcpServers": {server_name: params}}) as adapter:
-                    logger.info("MCP client is initialized successfully")
-                    _tools = await adapter.list_tools()
-                mcp_tools.extend(_tools)
-            except Exception as _mcp_err:
-                logger.error(f"Failed to load MCP server '{server_name}': {_mcp_err}")
+        if server_params:
+            # Start servers together. Wall time follows the slowest server, not the sum.
+            init_sem = asyncio.Semaphore(6)
+
+            async def _load_one(server_name: str, params: dict) -> list:
+                async with init_sem:
+                    async with MCPAdapter({"mcpServers": {server_name: params}}) as adapter:
+                        logger.info("MCP client is initialized successfully")
+                        return await adapter.list_tools()
+
+            load_results = await asyncio.gather(
+                *[_load_one(server_name, params) for server_name, params in server_params.items()],
+                return_exceptions=True,
+            )
+            for server_name, loaded in zip(server_params.keys(), load_results):
+                if isinstance(loaded, Exception):
+                    logger.error(f"Failed to load MCP server '{server_name}': {loaded}")
+                    continue
+                mcp_tools.extend(loaded)
 
         for t in mcp_tools:
             logger.info(f"mcp_tool: {t.name}")
@@ -1441,6 +1453,8 @@ _active_skills = []
 _active_skill_mode = None
 _current_id = None
 _current_session_id = None
+_cached_tools = None
+_compiled_checkpointer = None
 
 
 async def run_langgraph_agent(
@@ -1453,6 +1467,7 @@ async def run_langgraph_agent(
 ) -> tuple:
     """Run the MCP+Skills LangGraph agent and stream results to the UI queue."""
     global _app, _agent_config, _active_mcp_servers, _active_skills, _active_skill_mode, _current_id, _current_session_id
+    global _cached_tools, _compiled_checkpointer
 
     skill_list = skill_list or []
     queue = notification_queue if notification_queue else None
@@ -1463,14 +1478,36 @@ async def run_langgraph_agent(
     references = []
     session_id = runtime_session_id or chat.user_id
 
-    if (
-        _app is None
-        or _active_mcp_servers != mcp_servers
-        or _active_skills != skill_list
-        or _active_skill_mode != chat.skill_mode
-        or _current_id != chat.user_id
-        or _current_session_id != session_id
-    ):
+    cache_hit = (
+        _cached_tools is not None
+        and _active_mcp_servers == mcp_servers
+        and _active_skills == skill_list
+        and _active_skill_mode == chat.skill_mode
+        and _current_id == chat.user_id
+        and (_agent_config or {}).get("_history_mode") == history_mode
+    )
+    if cache_hit:
+        if _app is None or _compiled_checkpointer is not chat.checkpointer:
+            if history_mode == "Enable":
+                _app = buildChatAgentWithHistory(_cached_tools)
+            else:
+                _app = buildChatAgent(_cached_tools)
+            _compiled_checkpointer = chat.checkpointer
+        _agent_config = {
+            "recursion_limit": 500,
+            "configurable": {
+                "thread_id": session_id,
+                "tools": _cached_tools,
+                "system_prompt": (_agent_config or {}).get("configurable", {}).get("system_prompt"),
+            },
+            "_history_mode": history_mode,
+        }
+        _current_session_id = session_id
+        logger.info(
+            f"Reusing cached agent/MCP tools (session={session_id}, "
+            f"mcp_servers={mcp_servers}, skills={skill_list})"
+        )
+    else:
         _active_mcp_servers = mcp_servers
         _active_skills = skill_list
         _active_skill_mode = chat.skill_mode
@@ -1479,6 +1516,11 @@ async def run_langgraph_agent(
         _app, _agent_config = await create_agent(
             mcp_servers, skill_list, history_mode, runtime_session_id=session_id
         )
+        configurable = (_agent_config or {}).get("configurable") or {}
+        _cached_tools = configurable.get("tools")
+        _compiled_checkpointer = chat.checkpointer
+        if _agent_config is not None:
+            _agent_config["_history_mode"] = history_mode
 
     if _app is None:
         logger.error("Failed to create agent - app is None")
