@@ -6,12 +6,13 @@ import re
 import uuid
 import base64
 try:
-    from application import info, utils, langgraph_agent, mcp_config
+    from application import info, utils, langgraph_agent, mcp_config, bedrock_data_retention
 except ImportError:
     import info
     import utils
     import langgraph_agent
     import mcp_config
+    import bedrock_data_retention
 from langchain_core.documents import Document
 from urllib import parse
 
@@ -208,8 +209,14 @@ def get_chat():
 
     logger.info(f"modelId: {modelId}, model_type: {model_type}")
 
-    STOP_SEQUENCE = "\n\nHuman:" 
-                          
+    STOP_SEQUENCE = "\n\nHuman:"
+
+    if bedrock_data_retention.requires_aws_review(modelId):
+        bedrock_data_retention.ensure_fable_data_retention(
+            modelId,
+            bedrock_region=bedrock_region,
+        )
+
     # bedrock   
     boto3_bedrock = boto3.client(
         service_name='bedrock-runtime',
