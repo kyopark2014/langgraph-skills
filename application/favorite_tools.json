@@ -1,7 +1,6 @@
 {
   "MCP": [
-    "weather",
-    "web_fetch"
+    "weather"
   ],
   "SKILL": [
     "kma-weather"

@@ -474,6 +474,7 @@ def bash(command: str) -> str:
 
 def get_builtin_tools() -> list:
     """Return the list of built-in tools for the skill-aware agent."""
+    from web_fetch_tools import WEB_FETCH_TOOLS  # always attached (in-process)
     # Prefer live values from utils (auto-filled s3_bucket / sharing_url)
     effective_sharing = sharing_url or getattr(utils, "sharing_url", None) or config.get("sharing_url")
     effective_bucket = config.get("s3_bucket") or getattr(utils, "s3_bucket", None)
@@ -481,7 +482,7 @@ def get_builtin_tools() -> list:
     tools = [execute_code, write_file, read_file, bash, get_current_time]
     if effective_sharing or effective_bucket:
         tools.append(upload_file_to_s3)
-    return tools
+    return tools + list(WEB_FETCH_TOOLS)
 
 def message_chunk_to_message(chunk: BaseMessage) -> BaseMessage:
     """Convert a message chunk to a `Message`.
