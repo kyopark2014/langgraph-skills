@@ -44,7 +44,11 @@ export interface ToolEvent {
   toolUseId?: string;
   data?: string;
   /** MCP Apps UI payload (resource reference + initial tool result). */
-  mcpApp?: McpAppPayload;
+  mcpApp?: McpAppPayload;  /**
+   * Client-side receive time (ms since epoch), set while streaming only.
+   * Used to show how long a tool call took; not persisted.
+   */
+  receivedAt?: number;
 }
 
 export interface Message {
