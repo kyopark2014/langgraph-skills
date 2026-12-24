@@ -1177,6 +1177,17 @@ async def call_model(state: State, config):
             else:
                 logger.info(f"tool {bt.name} already in tools")
 
+    ts_cfg = cfg.get("tool_search")
+    if tools and ts_cfg:
+        # Deferred tool loading: bind core + tools loaded by earlier search_tools calls.
+        import tool_search
+
+        discovered = tool_search.discovered_from_messages(
+            state["messages"], ts_cfg["deferred"]
+        )
+        tools = tool_search.visible_tools(tools, ts_cfg, discovered)
+        logger.info(f"tool_search: bound={len(tools)} discovered={discovered}")
+
     system_prompt = cfg.get("system_prompt")
     if not system_prompt and isinstance(config, dict):
         system_prompt = config.get("system_prompt")
@@ -1376,6 +1387,7 @@ async def create_agent(
     runtime_session_id: str | None = None,
 ):
     """Build LangGraph agent with builtin + MCP + optional Skill tools."""
+    mcp_tool_servers: dict[str, str] = {}  # tool_name -> MCP server name (used by tool_search)
     tools = get_builtin_tools()
     logger.info(f"builtin_tools count: {len(tools)}")
 
@@ -1392,7 +1404,10 @@ async def create_agent(
                 async with init_sem:
                     async with MCPAdapter({"mcpServers": {server_name: params}}) as adapter:
                         logger.info("MCP client is initialized successfully")
-                        return await adapter.list_tools()
+                        server_tools = await adapter.list_tools()
+                        for _t in server_tools:
+                            mcp_tool_servers[_t.name] = server_name
+                        return server_tools
 
             load_results = await asyncio.gather(
                 *[_load_one(server_name, params) for server_name, params in server_params.items()],
@@ -1425,6 +1440,13 @@ async def create_agent(
     tool_list = [t.name for t in tools] if tools else []
     logger.info(f"tool_list: {tool_list}")
 
+    # Deferred tool loading (default on; applies only when many tools are deferred).
+    import tool_search
+
+    tools, tool_search_cfg, tool_search_hint = tool_search.apply(tools, mcp_tool_servers)
+    if tool_search_hint:
+        system_prompt = (system_prompt or "") + "\n" + tool_search_hint
+
     if not tools:
         logger.warning("No tools available")
         return None, None
@@ -1440,6 +1462,7 @@ async def create_agent(
             "thread_id": runtime_session_id or chat.user_id,
             "tools": tools,
             "system_prompt": system_prompt,
+            "tool_search": tool_search_cfg,
         },
         "tools": tools,
         "system_prompt": system_prompt,
@@ -1500,6 +1523,7 @@ async def run_langgraph_agent(
                 "thread_id": session_id,
                 "tools": _cached_tools,
                 "system_prompt": (_agent_config or {}).get("configurable", {}).get("system_prompt"),
+                "tool_search": (_agent_config or {}).get("configurable", {}).get("tool_search"),
             },
             "_history_mode": history_mode,
         }
