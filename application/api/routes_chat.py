@@ -29,6 +29,26 @@ class ChatRequest(BaseModel):
         return self
 
 
+@router.post("/{task_id}/compact")
+def compact_task(task_id: str, request: Request):
+    """Manual Compact: clear old tool results in the model view (no summary)."""
+    import asyncio
+
+    from application import chat
+
+    user_id = require_user_id(request)
+    task = task_store.get_task_refreshing(task_id, user_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    try:
+        return asyncio.run(
+            chat.compact_session(task.get("runtime_session_id") or task_id)
+        )
+    except Exception:
+        logger.exception("compact failed task=%s", task_id)
+        raise HTTPException(status_code=502, detail="Compact failed")
+
+
 @router.post("/{task_id}/chat")
 def chat_stream(task_id: str, body: ChatRequest, request: Request):
     user_id = require_user_id(request)

@@ -1265,3 +1265,31 @@ def run_agent(
             runtime_session_id=runtime_session_id or task_id,
         )
     )
+
+
+async def compact_session(runtime_session_id: str) -> dict:
+    """Manual Compact for one task: clear old tool results (no LLM call)."""
+    import langgraph_agent
+
+    if not runtime_session_id:
+        return {"before": 0, "after": 0, "cleared": 0}
+    cached = getattr(langgraph_agent, "_cached_tools", None)
+    if cached is None:
+        return {"before": 0, "after": 0, "cleared": 0, "idle": True}
+    app = langgraph_agent.buildChatAgentWithHistory(cached)
+    prev = getattr(langgraph_agent, "_agent_config", None) or {}
+    cfg = {
+        "recursion_limit": 500,
+        "configurable": {
+            "thread_id": runtime_session_id,
+            "tools": cached,
+            "system_prompt": (prev.get("configurable") or {}).get("system_prompt"),
+            "tool_search": (prev.get("configurable") or {}).get("tool_search"),
+        },
+    }
+    return await langgraph_agent.request_manual_compact(
+        app,
+        cfg,
+        model_id=globals().get("model_id"),
+        model_type=globals().get("model_type"),
+    )
