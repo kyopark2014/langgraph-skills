@@ -1838,6 +1838,15 @@ async def run_langgraph_agent(
     # Final stop_reason wins even when earlier turns left preamble text
     # (e.g. "확인해보겠습니다" + tools, then empty refusal).
     skip_memory = False
+    # A user-cancelled run holds only a partial answer: never store it as memory.
+    # (Checked after the stream ends, so a cancel at any point is seen.)
+    try:
+        from application import run_cancel
+    except ImportError:  # pragma: no cover
+        import run_cancel
+    if session_id and run_cancel.is_cancelled(session_id):
+        skip_memory = True
+        logger.info(f"Run cancelled for session {session_id}; skipping memory save")
     if stop_reason == "content_filtered":
         result = (
             "요청이 모델 안전 정책에 의해 차단되었습니다. "

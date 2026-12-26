@@ -155,3 +155,24 @@ def test_run_saves_only_final_answer_without_refs():
     refs_at = src.index("chat._format_references_markdown(references)")
     assert save_at < refs_at
     assert "if chat.memory_enabled and not skip_memory" in src
+
+
+def test_cancelled_run_is_not_saved_to_memory():
+    import inspect
+
+    src = inspect.getsource(langgraph_agent.run_langgraph_agent)
+    assert "run_cancel.is_cancelled(session_id)" in src
+    cancel_at = src.index("run_cancel.is_cancelled(session_id)")
+    save_at = src.index("chat.save_to_memory(query, result)")
+    assert cancel_at < save_at
+    # a later branch must not reset the skip flag
+    assert "skip_memory = False" in src and src.count("skip_memory = False") == 1
+
+
+def test_run_cancel_flag_behaviour():
+    import run_cancel
+
+    run_cancel.request_cancel("sess-x")
+    assert run_cancel.is_cancelled("sess-x")
+    run_cancel.clear("sess-x")
+    assert not run_cancel.is_cancelled("sess-x")
