@@ -491,14 +491,13 @@ pip install -r requirements.txt
 
 ### Memory
 
-Agent의 장기 기억은 [Amazon Bedrock AgentCore Memory](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory.html)를 사용할 수 있습니다. [installer.py](./installer.py)가 AgentCore Memory 역할·리소스를 생성합니다. 대화에서 추출된 사용자 선호도·프로파일은 namespace(기본값: `/users/{actor_id}`)에 저장되며, **Memory MCP는 조회 전용**으로 동작합니다. 저장(`record`)·삭제(`delete`)는 MCP에서 제공하지 않습니다.
+Agent의 장기 기억은 [Amazon Bedrock AgentCore Memory](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory.html)를 사용할 수 있습니다. [installer.py](./installer.py)가 AgentCore Memory 역할·리소스를 생성합니다. 대화에서 추출된 사용자 선호도·프로파일은 namespace(기본값: `/users/{actor_id}`)에 저장되며, **내장 `recall_memory` 도구는 조회 전용**으로 동작합니다. 저장(`record`)·삭제(`delete`)는 도구에서 제공하지 않습니다.
 
 관련 구현 패턴(동일 스택 참조):
 
-- `mcp_server_memory.py`: MCP 서버 (`recall_memory` 도구 노출)
+- `memory_tool.py`: 에이전트 프로세스 안의 내장 `recall_memory` 도구 (MCP 서버 아님, Memory 토글이 켜져 있을 때만 등록)
 - `mcp_memory.py`: AgentCore Memory Retrieve/List/Get 호출
 - `agentcore_memory.py`: memory id / actor / session / namespace 관리 및 대화 저장
-- [mcp_config.py](./application/mcp_config.py): `memory` MCP 설정 (추가 시)
 
 워크스페이스 Markdown 메모리용으로는 Skill `memory-manager`(`MEMORY.md`, `memory/*.md`)를 선택할 수 있습니다.
 
