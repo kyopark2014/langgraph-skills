@@ -256,6 +256,7 @@ def get_models():
             "Claude 5.0 Opus",
             "Claude 4.6 Sonnet",
             "Claude 4.6 Opus",
+            "Claude 5.5 Haiku",
             "Claude 4.5 Haiku",
             "Claude 4.5 Sonnet",
             "Claude 4.5 Opus",
