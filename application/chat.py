@@ -92,10 +92,15 @@ model_id = models["model_id"]
 debug_mode = "Enable"
 skill_mode = "Enable"
 user_id = "agent"
+memory_enabled = False
 
-def update(modelName=None, debugMode=None, skillMode="Enable", userId=None):
+def update(modelName=None, debugMode=None, skillMode="Enable", userId=None, memoryEnabled=None):
     global model_name, model_id, model_type, debug_mode, skill_mode
-    global models, user_id
+    global models, user_id, memory_enabled
+
+    if memoryEnabled is not None and memory_enabled != memoryEnabled:
+        memory_enabled = bool(memoryEnabled)
+        logger.info(f"memory_enabled: {memory_enabled}")
 
     if userId:
         user_id = userId
@@ -1244,7 +1249,13 @@ def run_agent(
     """Sync entry used by the React/FastAPI chat stream."""
     import asyncio
 
-    update(modelName=model_name, debugMode="Enable", skillMode="Enable", userId=user_id)
+    update(
+        modelName=model_name,
+        debugMode="Enable",
+        skillMode="Enable",
+        userId=user_id,
+        memoryEnabled=memory_enabled,
+    )
     query = _prompt_with_files(prompt, files)
     logger.info(
         "run_agent user=%s task=%s session=%s files=%s guardrail=%s memory=%s",

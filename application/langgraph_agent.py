@@ -1579,7 +1579,12 @@ async def create_agent(
     """Build LangGraph agent with builtin + MCP + optional Skill tools."""
     mcp_tool_servers: dict[str, str] = {}  # tool_name -> MCP server name (used by tool_search)
     tools = get_builtin_tools()
-    logger.info(f"builtin_tools count: {len(tools)}")
+    if chat.memory_enabled:
+        # In-process tool (no stdio MCP server, no cold start).
+        import memory_tool
+
+        tools = tools + [memory_tool.recall_memory]
+    logger.info(f"builtin_tools count: {len(tools)} (memory_enabled={chat.memory_enabled})")
 
     mcp_json = mcp_config.load_selected_config(mcp_servers)
     server_params = load_multiple_mcp_server_parameters(mcp_json)
@@ -1636,6 +1641,8 @@ async def create_agent(
     tools, tool_search_cfg, tool_search_hint = tool_search.apply(tools, mcp_tool_servers)
     if tool_search_hint:
         system_prompt = (system_prompt or "") + "\n" + tool_search_hint
+    if chat.memory_enabled:
+        system_prompt = (system_prompt or BASE_SYSTEM_PROMPT) + "\n" + skill.MEMORY_RECALL_GUIDANCE
 
     if not tools:
         logger.warning("No tools available")
@@ -1666,6 +1673,7 @@ _active_mcp_servers = []
 _active_skills = []
 _active_skill_mode = None
 _current_id = None
+_active_memory = None
 _current_session_id = None
 _cached_tools = None
 _compiled_checkpointer = None
@@ -1681,7 +1689,7 @@ async def run_langgraph_agent(
 ) -> tuple:
     """Run the MCP+Skills LangGraph agent and stream results to the UI queue."""
     global _app, _agent_config, _active_mcp_servers, _active_skills, _active_skill_mode, _current_id, _current_session_id
-    global _cached_tools, _compiled_checkpointer
+    global _cached_tools, _compiled_checkpointer, _active_memory
 
     skill_list = skill_list or []
     queue = notification_queue if notification_queue else None
@@ -1698,6 +1706,7 @@ async def run_langgraph_agent(
         and _active_skills == skill_list
         and _active_skill_mode == chat.skill_mode
         and _current_id == chat.user_id
+        and _active_memory == chat.memory_enabled
         and (_agent_config or {}).get("_history_mode") == history_mode
     )
     if cache_hit:
@@ -1727,6 +1736,7 @@ async def run_langgraph_agent(
         _active_skills = skill_list
         _active_skill_mode = chat.skill_mode
         _current_id = chat.user_id
+        _active_memory = chat.memory_enabled
         _current_session_id = session_id
         _app, _agent_config = await create_agent(
             mcp_servers, skill_list, history_mode, runtime_session_id=session_id
