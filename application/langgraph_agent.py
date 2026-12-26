@@ -1837,24 +1837,33 @@ async def run_langgraph_agent(
 
     # Final stop_reason wins even when earlier turns left preamble text
     # (e.g. "확인해보겠습니다" + tools, then empty refusal).
+    skip_memory = False
     if stop_reason == "content_filtered":
         result = (
             "요청이 모델 안전 정책에 의해 차단되었습니다. "
             "다른 모델로 시도하거나 질문을 바꿔 주세요."
         )
+        skip_memory = True
     elif stop_reason == "guardrail_intervened":
         result = (
             "요청이 Guardrail 안전 정책에 의해 차단되었습니다. "
             "질문을 바꿔 주세요."
         )
+        skip_memory = True
     elif stop_reason == "refusal":
         result = (
             "모델이 이 요청에 대한 응답을 거부했습니다. "
             "다른 모델로 시도하거나 질문을 바꿔 주세요."
         )
+        skip_memory = True
     elif not result:
         result = "답변을 찾지 못하였습니다."
+        skip_memory = True
     logger.info(f"result: {result}")
+
+    # Save the model's answer only (before reference links are appended).
+    if chat.memory_enabled and not skip_memory:
+        chat.save_to_memory(query, result)
 
     if references:
         result += chat._format_references_markdown(references)

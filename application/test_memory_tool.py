@@ -95,3 +95,63 @@ def test_agent_cache_key_includes_toggle():
 def test_saved_memory_mcp_selection_is_dropped():
     assert utils._normalize_mcp_list(["tavily", " Memory ", "websearch"]) == ["tavily", "websearch"]
     assert utils._normalize_mcp_list(["memory-tool"]) == ["memory-tool"]
+
+
+def test_save_to_memory_is_noop_when_toggle_off(monkeypatch):
+    called = []
+    monkeypatch.setattr(chat, "memory_enabled", False)
+    monkeypatch.setattr(
+        chat, "initiate_memory", lambda: called.append("init"), raising=True
+    )
+    monkeypatch.setattr(
+        mcp_memory.agentcore_memory,
+        "save_conversation_to_memory",
+        lambda *a, **k: called.append("save"),
+    )
+    chat.save_to_memory("q", "a")
+    assert called == []
+
+
+def test_save_to_memory_saves_for_current_user(monkeypatch):
+    saved = []
+    monkeypatch.setattr(chat, "memory_enabled", True)
+    monkeypatch.setattr(chat, "user_id", "alice@example.com")
+    monkeypatch.setattr(chat, "memory_id", None)
+    monkeypatch.setattr(chat, "actor_id", None)
+    monkeypatch.setattr(chat, "session_id", None)
+    monkeypatch.setattr(
+        mcp_memory.agentcore_memory,
+        "load_memory_variables",
+        lambda u: ("mem-1", mcp_memory.agentcore_memory.resolve_memory_actor_id(u), "s-1", "/users/x"),
+    )
+    monkeypatch.setattr(
+        mcp_memory.agentcore_memory,
+        "save_conversation_to_memory",
+        lambda mid, aid, sid, q, r: saved.append((mid, aid, sid, q, r)),
+    )
+    chat.save_to_memory("질문", "답변")
+    assert len(saved) == 1
+    mid, aid, sid, q, r = saved[0]
+    assert (mid, sid, q, r) == ("mem-1", "s-1", "질문", "답변")
+    assert aid == mcp_memory.agentcore_memory.resolve_memory_actor_id("alice@example.com")
+
+
+def test_save_to_memory_never_raises(monkeypatch):
+    monkeypatch.setattr(chat, "memory_enabled", True)
+    monkeypatch.setattr(chat, "memory_id", None)
+
+    def boom(u):
+        raise RuntimeError("aws down")
+
+    monkeypatch.setattr(mcp_memory.agentcore_memory, "load_memory_variables", boom)
+    chat.save_to_memory("q", "a")  # must not propagate
+
+
+def test_run_saves_only_final_answer_without_refs():
+    import inspect
+
+    src = inspect.getsource(langgraph_agent.run_langgraph_agent)
+    save_at = src.index("chat.save_to_memory(query, result)")
+    refs_at = src.index("chat._format_references_markdown(references)")
+    assert save_at < refs_at
+    assert "if chat.memory_enabled and not skip_memory" in src

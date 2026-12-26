@@ -93,6 +93,9 @@ debug_mode = "Enable"
 skill_mode = "Enable"
 user_id = "agent"
 memory_enabled = False
+memory_id = None
+actor_id = None
+session_id = None
 
 def update(modelName=None, debugMode=None, skillMode="Enable", userId=None, memoryEnabled=None):
     global model_name, model_id, model_type, debug_mode, skill_mode
@@ -1304,3 +1307,43 @@ async def compact_session(runtime_session_id: str) -> dict:
         model_id=globals().get("model_id"),
         model_type=globals().get("model_type"),
     )
+
+
+def initiate_memory():
+    """Load or create AgentCore Memory session variables for the current user."""
+    global memory_id, actor_id, session_id
+    import agentcore_memory
+
+    effective_user_id = user_id if user_id and str(user_id).strip() else "default"
+    logger.info(f"initiate_memory for user_id: {effective_user_id}")
+
+    memory_id, actor_id, session_id, namespace = agentcore_memory.load_memory_variables(
+        effective_user_id
+    )
+    logger.info(
+        f"memory_id: {memory_id}, actor_id: {actor_id}, "
+        f"session_id: {session_id}, namespace: {namespace}"
+    )
+
+
+def save_to_memory(query, result):
+    """Save the conversation to AgentCore Memory when memory_enabled is True."""
+    global memory_id, actor_id, session_id
+    import agentcore_memory
+
+    if not memory_enabled:
+        return
+
+    try:
+        expected_actor = agentcore_memory.resolve_memory_actor_id(
+            user_id if user_id and str(user_id).strip() else "default"
+        )
+        if memory_id is None or actor_id != expected_actor:
+            initiate_memory()
+
+        agentcore_memory.save_conversation_to_memory(
+            memory_id, actor_id, session_id, query, result
+        )
+        logger.info(f"Saved conversation to AgentCore Memory for actor_id={actor_id}")
+    except Exception as e:
+        logger.error(f"Failed to save conversation to AgentCore Memory: {e}")
