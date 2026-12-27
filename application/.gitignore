@@ -1,31 +1,4 @@
 __pycache__
 
 config.json
-*.json
-*.md
-!skills/**/SKILL.md
-*.txt
-*.pdf
-*.docx
-*.doc
-*.xls
-*.xlsx
-*.pptx
-*.ppt
-*.xlsm
-*.xlsb
-*.xltx
-*.json
-!favorite_tools.json
-*.js
 
-# React frontend
-!web/package.json
-!web/package-lock.json
-!web/tsconfig.json
-!web/tsconfig.node.json
-web/tsconfig.tsbuildinfo
-
-# MCP app views
-!mcp_app_views/**/*.js
-!mcp_app_views/**/*.md
