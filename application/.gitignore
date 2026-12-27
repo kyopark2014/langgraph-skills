@@ -3,6 +3,7 @@ __pycache__
 config.json
 *.json
 *.md
+!skills/**/SKILL.md
 *.txt
 *.pdf
 *.docx
