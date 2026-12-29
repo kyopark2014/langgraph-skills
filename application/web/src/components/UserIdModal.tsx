@@ -1,6 +1,7 @@
 import { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { formatBrandTitle } from "../formatBrandTitle";
+import { BrandTitle } from "./BrandTitle";
 
 interface Props {
   onSubmit: (username: string, password: string) => void;
@@ -34,7 +35,9 @@ export function UserIdModal({
     <div className="auth-screen">
       <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="login-title">
         <form className="modal" onSubmit={handleSubmit}>
-          <h2 id="login-title">{title}</h2>
+          <h2 id="login-title" aria-label={title}>
+            <BrandTitle title={title} />
+          </h2>
           <p>{localAuth ? "User ID를 입력하세요." : "Cognito 계정으로 로그인하세요."}</p>
           {error && <p className="modal-error">{error}</p>}
           <label className="modal-label" htmlFor="login-username">
